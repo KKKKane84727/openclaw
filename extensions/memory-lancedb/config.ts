@@ -65,7 +65,7 @@ const EMBEDDING_DIMENSIONS: Record<string, number> = {
   "doubao-embedding-vision-241215": 1280,
   "doubao-embedding-vision-250328": 1280,
   "doubao-embedding-vision-250615": 1280,
-  "doubao-embedding-vision-251215": 1280,
+  "doubao-embedding-vision-251215": 2048,
 };
 
 // Default ARK base URL
