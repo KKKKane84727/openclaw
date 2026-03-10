@@ -2,9 +2,11 @@ import fs from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
+export type EmbeddingProvider = "openai" | "volcengine";
+
 export type MemoryConfig = {
   embedding: {
-    provider: "openai";
+    provider: EmbeddingProvider;
     model: string;
     apiKey: string;
     baseUrl?: string;
@@ -51,9 +53,28 @@ function resolveDefaultDbPath(): string {
 const DEFAULT_DB_PATH = resolveDefaultDbPath();
 
 const EMBEDDING_DIMENSIONS: Record<string, number> = {
+  // OpenAI models
   "text-embedding-3-small": 1536,
   "text-embedding-3-large": 3072,
+  // Volcengine ARK models (text)
+  "doubao-embedding-text-240515": 1024,
+  "doubao-embedding-text-240715": 1024,
+  "doubao-embedding-large-text-240915": 2048,
+  "doubao-embedding-large-text-250515": 2048,
+  // Volcengine ARK models (vision/multimodal)
+  "doubao-embedding-vision-241215": 1280,
+  "doubao-embedding-vision-250328": 1280,
+  "doubao-embedding-vision-250615": 1280,
+  "doubao-embedding-vision-251215": 1280,
 };
+
+// Default ARK base URL
+const DEFAULT_ARK_BASE_URL = "https://ark.cn-beijing.volces.com/api/v3";
+
+// Check if running in Cartooner environment
+function isCartoonerEnvironment(): boolean {
+  return process.env.CARTOONER_HOME !== undefined || process.env.ARK_API_KEY !== undefined;
+}
 
 function assertAllowedKeys(value: Record<string, unknown>, allowed: string[], label: string) {
   const unknown = Object.keys(value).filter((key) => !allowed.includes(key));
@@ -64,9 +85,13 @@ function assertAllowedKeys(value: Record<string, unknown>, allowed: string[], la
 }
 
 export function vectorDimsForModel(model: string): number {
-  const dims = EMBEDDING_DIMENSIONS[model];
+  // Extract base model name (handle provider prefixes like "doubao-embedding-")
+  const baseModel = model.includes("-") ? model : model;
+  const dims = EMBEDDING_DIMENSIONS[baseModel];
   if (!dims) {
-    throw new Error(`Unsupported embedding model: ${model}`);
+    throw new Error(
+      `Unsupported embedding model: ${model}. Supported: ${Object.keys(EMBEDDING_DIMENSIONS).join(", ")}`,
+    );
   }
   return dims;
 }
@@ -105,7 +130,40 @@ export const memoryConfigSchema = {
     if (!embedding || typeof embedding.apiKey !== "string") {
       throw new Error("embedding.apiKey is required");
     }
-    assertAllowedKeys(embedding, ["apiKey", "model", "baseUrl", "dimensions"], "embedding config");
+    assertAllowedKeys(
+      embedding,
+      ["provider", "apiKey", "model", "baseUrl", "dimensions"],
+      "embedding config",
+    );
+
+    // Determine provider (default: openai)
+    const provider = (embedding.provider as EmbeddingProvider) || "openai";
+    if (provider !== "openai" && provider !== "volcengine") {
+      throw new Error(`Unsupported embedding provider: ${provider}. Supported: openai, volcengine`);
+    }
+
+    // For volcengine provider, auto-fill from environment if not explicitly provided
+    let resolvedApiKey = embedding.apiKey;
+    let resolvedBaseUrl = embedding.baseUrl;
+
+    if (provider === "volcengine") {
+      // Check for ARK_API_KEY in environment (Cartooner compatibility)
+      const envApiKey = process.env.ARK_API_KEY;
+      if (envApiKey && !String(embedding.apiKey).startsWith("${")) {
+        // Explicit key takes precedence
+        resolvedApiKey = embedding.apiKey;
+      } else if (envApiKey) {
+        resolvedApiKey = envApiKey;
+      }
+
+      // Check for ARK_BASE_URL in environment
+      const envBaseUrl = process.env.ARK_BASE_URL;
+      if (envBaseUrl && !embedding.baseUrl) {
+        resolvedBaseUrl = envBaseUrl;
+      } else if (embedding.baseUrl) {
+        resolvedBaseUrl = embedding.baseUrl;
+      }
+    }
 
     const model = resolveEmbeddingModel(embedding);
 
@@ -120,11 +178,15 @@ export const memoryConfigSchema = {
 
     return {
       embedding: {
-        provider: "openai",
+        provider,
         model,
-        apiKey: resolveEnvVars(embedding.apiKey),
+        apiKey: resolveEnvVars(resolvedApiKey),
         baseUrl:
-          typeof embedding.baseUrl === "string" ? resolveEnvVars(embedding.baseUrl) : undefined,
+          typeof resolvedBaseUrl === "string"
+            ? resolveEnvVars(resolvedBaseUrl)
+            : provider === "volcengine"
+              ? DEFAULT_ARK_BASE_URL
+              : undefined,
         dimensions: typeof embedding.dimensions === "number" ? embedding.dimensions : undefined,
       },
       dbPath: typeof cfg.dbPath === "string" ? cfg.dbPath : DEFAULT_DB_PATH,
@@ -134,16 +196,20 @@ export const memoryConfigSchema = {
     };
   },
   uiHints: {
+    "embedding.provider": {
+      label: "Embedding Provider",
+      help: "Choose the embedding provider",
+    },
     "embedding.apiKey": {
-      label: "OpenAI API Key",
+      label: "API Key",
       sensitive: true,
-      placeholder: "sk-proj-...",
-      help: "API key for OpenAI embeddings (or use ${OPENAI_API_KEY})",
+      placeholder: "sk-proj-... / ARK_API_KEY",
+      help: "API key for the embedding provider (use ${YOUR_API_KEY} env var)",
     },
     "embedding.baseUrl": {
       label: "Base URL",
       placeholder: "https://api.openai.com/v1",
-      help: "Base URL for compatible providers (e.g. http://localhost:11434/v1)",
+      help: "Base URL for compatible providers (e.g. http://localhost:11434/v1). For ARK use: https://ark.cn-beijing.volces.com/api/v3",
       advanced: true,
     },
     "embedding.dimensions": {
@@ -155,7 +221,7 @@ export const memoryConfigSchema = {
     "embedding.model": {
       label: "Embedding Model",
       placeholder: DEFAULT_MODEL,
-      help: "OpenAI embedding model to use",
+      help: "Embedding model to use (e.g. text-embedding-3-small, doubao-embedding-text-240515)",
     },
     dbPath: {
       label: "Database Path",

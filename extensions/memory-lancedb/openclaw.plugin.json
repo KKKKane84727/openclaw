@@ -2,27 +2,31 @@
   "id": "memory-lancedb",
   "kind": "memory",
   "uiHints": {
+    "embedding.provider": {
+      "label": "Embedding Provider",
+      "help": "Choose the embedding provider: openai or volcengine (ARK)"
+    },
     "embedding.apiKey": {
-      "label": "OpenAI API Key",
+      "label": "API Key",
       "sensitive": true,
-      "placeholder": "sk-proj-...",
-      "help": "API key for OpenAI embeddings (or use ${OPENAI_API_KEY})"
+      "placeholder": "sk-proj-... / ARK_API_KEY",
+      "help": "API key for the embedding provider (use ${YOUR_API_KEY} env var)"
     },
     "embedding.model": {
       "label": "Embedding Model",
-      "placeholder": "text-embedding-3-small",
-      "help": "OpenAI embedding model to use"
+      "placeholder": "doubao-embedding-vision-251215",
+      "help": "Embedding model: text (doubao-embedding-text-*) or vision (doubao-embedding-vision-*)"
     },
     "embedding.baseUrl": {
       "label": "Base URL",
       "placeholder": "https://api.openai.com/v1",
-      "help": "Base URL for compatible providers (e.g. http://localhost:11434/v1)",
+      "help": "Base URL for compatible providers. For ARK use: https://ark.cn-beijing.volces.com/api/v3",
       "advanced": true
     },
     "embedding.dimensions": {
       "label": "Dimensions",
       "placeholder": "1536",
-      "help": "Vector dimensions for custom models (required for non-standard models)",
+      "help": "Vector dimensions for custom models",
       "advanced": true
     },
     "dbPath": {
@@ -53,6 +57,10 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "provider": {
+            "type": "string",
+            "enum": ["openai", "volcengine"]
+          },
           "apiKey": {
             "type": "string"
           },

@@ -11,6 +11,7 @@ import type * as LanceDB from "@lancedb/lancedb";
 import { Type } from "@sinclair/typebox";
 import OpenAI from "openai";
 import type { OpenClawPluginApi } from "openclaw/plugin-sdk/memory-lancedb";
+import type { EmbeddingProvider } from "./config.js";
 import {
   DEFAULT_CAPTURE_MAX_CHARS,
   MEMORY_CATEGORIES,
@@ -160,7 +161,7 @@ class MemoryDB {
 // OpenAI Embeddings
 // ============================================================================
 
-class Embeddings {
+class OpenAIEmbeddings {
   private client: OpenAI;
 
   constructor(
@@ -183,6 +184,103 @@ class Embeddings {
     const response = await this.client.embeddings.create(params);
     return response.data[0].embedding;
   }
+}
+
+// ============================================================================// Volcengine ARK Embeddings
+// ============================================================================
+
+class ArkEmbeddings {
+  private baseUrl: string;
+
+  constructor(
+    private apiKey: string,
+    private model: string,
+    baseUrl?: string,
+    private dimensions?: number,
+  ) {
+    this.baseUrl = baseUrl || "https://ark.cn-beijing.volces.com/api/v3";
+  }
+
+  /**
+   * Embed text or image URL
+   * @param input - Text string, or array of text/URL objects for multimodal
+   */
+  async embed(
+    input: string | Array<{ type: string; text?: string; image_url?: string }>,
+  ): Promise<number[]> {
+    const payload: Record<string, unknown> = {
+      model: this.model,
+    };
+
+    // Handle multimodal input (vision models)
+    if (Array.isArray(input)) {
+      payload.input = input;
+    } else {
+      payload.input = input;
+    }
+
+    const response = await fetch(`${this.baseUrl}/embeddings`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${this.apiKey}`,
+      },
+      body: JSON.stringify(payload),
+    });
+
+    if (!response.ok) {
+      const error = await response.text();
+      throw new Error(`ARK embedding failed: ${response.status} ${error}`);
+    }
+
+    const data = (await response.json()) as { data: Array<{ embedding: number[] }> };
+    if (!data.data || data.data.length === 0) {
+      throw new Error("ARK embedding response has no data");
+    }
+
+    return data.data[0].embedding;
+  }
+
+  /**
+   * Embed a text string (simplified API)
+   */
+  async embedText(text: string): Promise<number[]> {
+    return this.embed(text);
+  }
+
+  /**
+   * Embed an image URL (for vision models)
+   */
+  async embedImage(imageUrl: string): Promise<number[]> {
+    return this.embed([{ type: "image", image_url: { url: imageUrl } }]);
+  }
+
+  /**
+   * Embed text + image combination (for vision models)
+   */
+  async embedTextAndImage(text: string, imageUrl: string): Promise<number[]> {
+    return this.embed([
+      { type: "text", text },
+      { type: "image", image_url: { url: imageUrl } },
+    ]);
+  }
+}
+
+// ============================================================================
+// Embedding Factory
+// ============================================================================
+
+function createEmbeddings(
+  provider: EmbeddingProvider,
+  apiKey: string,
+  model: string,
+  baseUrl?: string,
+  dimensions?: number,
+): OpenAIEmbeddings | ArkEmbeddings {
+  if (provider === "volcengine") {
+    return new ArkEmbeddings(apiKey, model, baseUrl, dimensions);
+  }
+  return new OpenAIEmbeddings(apiKey, model, baseUrl, dimensions);
 }
 
 // ============================================================================
@@ -299,13 +397,15 @@ const memoryPlugin = {
   register(api: OpenClawPluginApi) {
     const cfg = memoryConfigSchema.parse(api.pluginConfig);
     const resolvedDbPath = api.resolvePath(cfg.dbPath!);
-    const { model, dimensions, apiKey, baseUrl } = cfg.embedding;
+    const { provider, model, dimensions, apiKey, baseUrl } = cfg.embedding;
 
     const vectorDim = dimensions ?? vectorDimsForModel(model);
     const db = new MemoryDB(resolvedDbPath, vectorDim);
-    const embeddings = new Embeddings(apiKey, model, baseUrl, dimensions);
+    const embeddings = createEmbeddings(provider, apiKey, model, baseUrl, dimensions);
 
-    api.logger.info(`memory-lancedb: plugin registered (db: ${resolvedDbPath}, lazy init)`);
+    api.logger.info(
+      `memory-lancedb: plugin registered (db: ${resolvedDbPath}, provider: ${provider}, model: ${model})`,
+    );
 
     // ========================================================================
     // Tools
