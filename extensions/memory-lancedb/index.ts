@@ -202,24 +202,25 @@ class ArkEmbeddings {
   }
 
   /**
-   * Embed text or image URL
-   * @param input - Text string, or array of text/URL objects for multimodal
+   * Embed text, image URL, or text+image combination
+   * Uses the /embeddings/multimodal endpoint
    */
   async embed(
-    input: string | Array<{ type: string; text?: string; image_url?: string }>,
+    input: string | Array<{ type: string; text?: string; image_url?: { url: string } }>,
   ): Promise<number[]> {
     const payload: Record<string, unknown> = {
       model: this.model,
     };
 
-    // Handle multimodal input (vision models)
-    if (Array.isArray(input)) {
-      payload.input = input;
+    // For simple text input, wrap in array format for multimodal endpoint
+    if (typeof input === "string") {
+      payload.input = [{ type: "text", text: input }];
     } else {
+      // Multimodal input (text + image)
       payload.input = input;
     }
 
-    const response = await fetch(`${this.baseUrl}/embeddings`, {
+    const response = await fetch(`${this.baseUrl}/embeddings/multimodal`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -252,7 +253,7 @@ class ArkEmbeddings {
    * Embed an image URL (for vision models)
    */
   async embedImage(imageUrl: string): Promise<number[]> {
-    return this.embed([{ type: "image", image_url: { url: imageUrl } }]);
+    return this.embed([{ type: "image_url", image_url: { url: imageUrl } }]);
   }
 
   /**
@@ -261,7 +262,7 @@ class ArkEmbeddings {
   async embedTextAndImage(text: string, imageUrl: string): Promise<number[]> {
     return this.embed([
       { type: "text", text },
-      { type: "image", image_url: { url: imageUrl } },
+      { type: "image_url", image_url: { url: imageUrl } },
     ]);
   }
 }
