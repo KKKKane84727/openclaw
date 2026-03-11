@@ -736,6 +736,7 @@ async function agentCommandInternal(
         data: {
           phase: "start",
           startedAt,
+          taskName: "Agent 任务",
         },
       });
 
@@ -802,6 +803,7 @@ async function agentCommandInternal(
             phase: "error",
             error: acpError.message,
             endedAt: Date.now(),
+            taskName: "Agent 任务",
           },
         });
         throw acpError;
@@ -813,6 +815,7 @@ async function agentCommandInternal(
         data: {
           phase: "end",
           endedAt: Date.now(),
+          taskName: "Agent 任务",
         },
       });
 
@@ -1165,6 +1168,7 @@ async function agentCommandInternal(
             endedAt: Date.now(),
             aborted: result.meta.aborted ?? false,
             stopReason,
+            taskName: "Agent 任务",
           },
         });
       }
@@ -1178,6 +1182,7 @@ async function agentCommandInternal(
             startedAt,
             endedAt: Date.now(),
             error: String(err),
+            taskName: "Agent 任务",
           },
         });
       }
