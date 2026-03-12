@@ -87,6 +87,9 @@ importers:
       '@whiskeysockets/baileys':
         specifier: 7.0.0-rc.9
         version: 7.0.0-rc.9(audio-decode@2.2.3)(sharp@0.34.5)
+      acpx:
+        specifier: 0.1.16
+        version: 0.1.16(zod@4.3.6)
       ajv:
         specifier: ^8.18.0
         version: 8.18.0

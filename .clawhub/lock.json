@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "skills": {
+    "tavily-search": {
+      "version": "1.0.0",
+      "installedAt": 1773170642035
+    },
+    "feishu-bridge": {
+      "version": "1.0.0",
+      "installedAt": 1773207174402
+    }
+  }
+}

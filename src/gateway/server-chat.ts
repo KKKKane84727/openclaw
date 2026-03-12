@@ -643,6 +643,28 @@ export function createAgentEventHandler({
       clearAgentRunContext(evt.runId);
       agentRunSeq.delete(evt.runId);
       agentRunSeq.delete(clientRunId);
+
+      // 🎯 Send events expected by Cartooner frontend for hologram auto-close
+      if (isControlUiVisible && sessionKey) {
+        // Send session:lifecycle event for frontend state management
+        const lifecycleStatus = lifecyclePhase === "end" ? "completed" : "failed";
+        nodeSendToSession(sessionKey, "session:lifecycle", {
+          session_id: sessionKey,
+          data: {
+            lifecycle: lifecycleStatus,
+            task_name: evt.data?.taskName ?? "Unknown",
+          },
+        });
+
+        // Send Socket::Session::Done event for hologram close trigger
+        nodeSendToSession(sessionKey, "Socket::Session::Done", {
+          session_id: sessionKey,
+          data: {
+            phase: lifecyclePhase,
+            status: lifecycleStatus,
+          },
+        });
+      }
     }
   };
 }
