@@ -76,20 +76,32 @@ curl -X POST "${CARTOONER_API_URL}/api/frontend/command" \
     "session_id": "sid",
     "command_type": "workspace.open",
     "params": {
-      "target": "storyboard"
+      "target": "inspiration",
+      "url": "https://www.pinterest.com/search/pins/?q=anime%20color%20script"
     },
-    "wait_for_ack": true
+    "wait_for_ack": true,
+    "ready_phase": "marker_ready",
+    "ready_timeout_s": 10
   }'
 ```
 
 可用高频命令：
 
-- `workspace.open` with `target=storyboard|script|projects|creative|settings|draft|plan`
+- `workspace.open` with `target=storyboard|script|projects|creative|settings|draft|plan|inspiration`
 - `sidebar.open` with `tab=chat|openclaw|settings|logs|files|compass|cockpit|bible|agents|plan|search`
 - `modal.open` with `target=aesthetic|create_project|create_episode|import_script|export_video|settings|confirm`
 - `storyboard.focus_shot` with `shot_id` and/or `page`
+
+灵感浏览器专用约定：
+
+- 优先调用 Cartooner 的 `ensure_inspiration_context` 工具来自动打开 `/inspiration`、等待 ready phase 并拿到最终 `targetId`。
+- 当目标是内嵌灵感浏览器时，必须使用 `workspace.open` 且 `target="inspiration"`。
+- `workspace.open(target="inspiration")` 支持可选 `params.url`，Cartooner 会把它转换成 `/inspiration?url=...`。
+- 如果后续还要让 OpenClaw 通过 Browser profile 附着这个嵌入式页面，必须设置 `ready_phase="marker_ready"`；不要只等路由跳转成功。
+- 可用 `ready_phase`：`route_applied | browser_active | marker_ready`。默认 `completed` 只表示命令执行完成，不保证内嵌 BrowserView 已可附着。
 
 强约束：
 
 - 如果你帮助用户生成了新的分镜，或用户要求“打开分镜看看”，必须调用 `workspace.open` 且 `target="storyboard"`。
 - `target="storyboard"` 的语义是切入 `/director/storyboard` 专业工作台，不是抽屉、侧栏或临时浮层。
+- 如果任务依赖 Cartooner 的灵感 BrowserView，请不要让用户手动先打开页面；应先调用 `ensure_inspiration_context`，或发送 `workspace.open(target="inspiration")` 并等待 `marker_ready`。
