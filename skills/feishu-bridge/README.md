@@ -97,9 +97,9 @@ FEISHU_APP_ID=cli_xxxxxxxxx node bridge.mjs
 
 ```bash
 # 如果你在 workspace 里用了自定义 OpenClaw 配置/状态目录，先导出这些环境变量
-export OPENCLAW_STATE_DIR=/Users/k/coding/.openclaw
-export OPENCLAW_CONFIG_PATH=/Users/k/coding/.openclaw/openclaw.json
-export CLAWDBOT_CONFIG_PATH=/Users/k/coding/.openclaw/openclaw.json
+export OPENCLAW_STATE_DIR=/path/to/openclaw-state
+export OPENCLAW_CONFIG_PATH=/path/to/openclaw-state/openclaw.json
+export CLAWDBOT_CONFIG_PATH=/path/to/openclaw-state/openclaw.json
 export CLAWDBOT_AGENT_ID=main
 
 # 生成 launchd 服务配置（会继承上面的路径）
