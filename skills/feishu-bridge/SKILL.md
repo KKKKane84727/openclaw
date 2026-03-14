@@ -41,9 +41,9 @@ chmod 600 ~/.clawdbot/secrets/feishu_app_secret
 ```bash
 cd <skill-dir>/feishu-bridge
 # If your OpenClaw runtime uses a workspace-specific state/config dir, export it first
-export OPENCLAW_STATE_DIR=/Users/k/coding/.openclaw
-export OPENCLAW_CONFIG_PATH=/Users/k/coding/.openclaw/openclaw.json
-export CLAWDBOT_CONFIG_PATH=/Users/k/coding/.openclaw/openclaw.json
+export OPENCLAW_STATE_DIR=/path/to/openclaw-state
+export OPENCLAW_CONFIG_PATH=/path/to/openclaw-state/openclaw.json
+export CLAWDBOT_CONFIG_PATH=/path/to/openclaw-state/openclaw.json
 npm install
 FEISHU_APP_ID=cli_xxx node bridge.mjs
 ```
