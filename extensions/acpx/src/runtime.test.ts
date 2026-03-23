@@ -154,6 +154,116 @@ describe("AcpxRuntime", () => {
     expect(resumeArgs[resumeFlagIndex + 1]).toBe(resumeSessionId);
   });
 
+  it("replaces dead named sessions returned by sessions ensure", async () => {
+    process.env.MOCK_ACPX_STATUS_STATUS = "dead";
+    process.env.MOCK_ACPX_STATUS_SUMMARY = "queue owner unavailable";
+    try {
+      const { runtime, logPath } = await createMockRuntimeFixture();
+      const sessionKey = "agent:codex:acp:dead-session";
+
+      const handle = await runtime.ensureSession({
+        sessionKey,
+        agent: "codex",
+        mode: "persistent",
+      });
+
+      expect(handle.backend).toBe("acpx");
+      const logs = await readMockRuntimeLogEntries(logPath);
+      const ensureIndex = logs.findIndex((entry) => entry.kind === "ensure");
+      const statusIndex = logs.findIndex((entry) => entry.kind === "status");
+      const newIndex = logs.findIndex((entry) => entry.kind === "new");
+      expect(ensureIndex).toBeGreaterThanOrEqual(0);
+      expect(statusIndex).toBeGreaterThan(ensureIndex);
+      expect(newIndex).toBeGreaterThan(statusIndex);
+    } finally {
+      delete process.env.MOCK_ACPX_STATUS_STATUS;
+      delete process.env.MOCK_ACPX_STATUS_SUMMARY;
+    }
+  });
+
+  it("reuses a live named session when sessions ensure exits before returning identifiers", async () => {
+    process.env.MOCK_ACPX_ENSURE_EXIT_1 = "1";
+    process.env.MOCK_ACPX_STATUS_STATUS = "alive";
+    try {
+      const { runtime, logPath } = await createMockRuntimeFixture();
+      const sessionKey = "agent:codex:acp:ensure-fallback-alive";
+
+      const handle = await runtime.ensureSession({
+        sessionKey,
+        agent: "codex",
+        mode: "persistent",
+      });
+
+      expect(handle.backend).toBe("acpx");
+      expect(handle.acpxRecordId).toBe("rec-" + sessionKey);
+      const logs = await readMockRuntimeLogEntries(logPath);
+      const ensureIndex = logs.findIndex((entry) => entry.kind === "ensure");
+      const statusIndex = logs.findIndex((entry) => entry.kind === "status");
+      const newIndex = logs.findIndex((entry) => entry.kind === "new");
+      expect(ensureIndex).toBeGreaterThanOrEqual(0);
+      expect(statusIndex).toBeGreaterThan(ensureIndex);
+      expect(newIndex).toBe(-1);
+    } finally {
+      delete process.env.MOCK_ACPX_ENSURE_EXIT_1;
+      delete process.env.MOCK_ACPX_STATUS_STATUS;
+    }
+  });
+
+  it("creates a fresh named session when sessions ensure exits and status is dead", async () => {
+    process.env.MOCK_ACPX_ENSURE_EXIT_1 = "1";
+    process.env.MOCK_ACPX_STATUS_STATUS = "dead";
+    process.env.MOCK_ACPX_STATUS_SUMMARY = "queue owner unavailable";
+    try {
+      const { runtime, logPath } = await createMockRuntimeFixture();
+      const sessionKey = "agent:codex:acp:ensure-fallback-dead";
+
+      const handle = await runtime.ensureSession({
+        sessionKey,
+        agent: "codex",
+        mode: "persistent",
+      });
+
+      expect(handle.backend).toBe("acpx");
+      const logs = await readMockRuntimeLogEntries(logPath);
+      const ensureIndex = logs.findIndex((entry) => entry.kind === "ensure");
+      const statusIndex = logs.findIndex((entry) => entry.kind === "status");
+      const newIndex = logs.findIndex((entry) => entry.kind === "new");
+      expect(ensureIndex).toBeGreaterThanOrEqual(0);
+      expect(statusIndex).toBeGreaterThan(ensureIndex);
+      expect(newIndex).toBeGreaterThan(statusIndex);
+    } finally {
+      delete process.env.MOCK_ACPX_ENSURE_EXIT_1;
+      delete process.env.MOCK_ACPX_STATUS_STATUS;
+      delete process.env.MOCK_ACPX_STATUS_SUMMARY;
+    }
+  });
+
+  it("uses agentSessionId over name for prompt when available", async () => {
+    const { runtime, logPath } = await createMockRuntimeFixture({ queueOwnerTtlSeconds: 180 });
+
+    const handle = await runtime.ensureSession({
+      sessionKey: "agent:gemini:acp:456",
+      agent: "gemini",
+      mode: "persistent",
+    });
+    expect(handle.agentSessionId).toBe("inner-agent:gemini:acp:456");
+
+    const events = [];
+    for await (const event of runtime.runTurn({
+      handle,
+      text: "test prompt",
+      mode: "prompt",
+      requestId: "req-gemini",
+    })) {
+      events.push(event);
+    }
+
+    const logs = await readMockRuntimeLogEntries(logPath);
+    const prompt = logs.find((entry) => entry.kind === "prompt");
+    // Verify --session uses agentSessionId, not the session name
+    expect(prompt?.sessionName).toBe("inner-agent:gemini:acp:456");
+  });
+
   it("serializes text plus image attachments into ACP prompt blocks", async () => {
     const { runtime, logPath } = await createMockRuntimeFixture();
 
@@ -176,7 +286,8 @@ describe("AcpxRuntime", () => {
     const logs = await readMockRuntimeLogEntries(logPath);
     const prompt = logs.find(
       (entry) =>
-        entry.kind === "prompt" && String(entry.sessionName ?? "") === "agent:codex:acp:with-image",
+        entry.kind === "prompt" &&
+        String(entry.sessionName ?? "") === "inner-agent:codex:acp:with-image",
     );
     expect(prompt).toBeDefined();
 
@@ -212,7 +323,7 @@ describe("AcpxRuntime", () => {
       const prompt = logs.find(
         (entry) =>
           entry.kind === "prompt" &&
-          String(entry.sessionName ?? "") === "agent:codex:acp:custom-env",
+          String(entry.sessionName ?? "") === "inner-agent:codex:acp:custom-env",
       );
       expect(prompt?.openaiApiKey).toBe("openai-secret");
       expect(prompt?.githubToken).toBe("gh-secret");
@@ -254,7 +365,8 @@ describe("AcpxRuntime", () => {
     const logs = await readMockRuntimeLogEntries(String(activeLogPath));
     const prompt = logs.find(
       (entry) =>
-        entry.kind === "prompt" && String(entry.sessionName ?? "") === "agent:codex:acp:space",
+        entry.kind === "prompt" &&
+        String(entry.sessionName ?? "") === "inner-agent:codex:acp:space",
     );
     expect(prompt).toBeDefined();
     const promptArgs = (prompt?.args as string[]) ?? [];
@@ -374,8 +486,8 @@ describe("AcpxRuntime", () => {
     const logs = await readMockRuntimeLogEntries(logPath);
     const cancel = logs.find((entry) => entry.kind === "cancel");
     const close = logs.find((entry) => entry.kind === "close");
-    expect(cancel?.sessionName).toBe("agent:claude:acp:789");
-    expect(close?.sessionName).toBe("agent:claude:acp:789");
+    expect(cancel?.sessionName).toBe("inner-agent:claude:acp:789");
+    expect(close?.sessionName).toBe("inner-agent:claude:acp:789");
   });
 
   it("exposes control capabilities and runs set-mode/set/status commands", async () => {
@@ -401,13 +513,13 @@ describe("AcpxRuntime", () => {
       value: "openai-codex/gpt-5.3-codex",
     });
     const status = await runtime.getStatus({ handle });
-    const ensuredSessionName = "agent:codex:acp:controls";
+    const agentSessionRef = "inner-agent:codex:acp:controls";
 
     expect(status.summary).toContain("status=alive");
-    expect(status.acpxRecordId).toBe("rec-" + ensuredSessionName);
-    expect(status.backendSessionId).toBe("sid-" + ensuredSessionName);
-    expect(status.agentSessionId).toBe("inner-" + ensuredSessionName);
-    expect(status.details?.acpxRecordId).toBe("rec-" + ensuredSessionName);
+    expect(status.acpxRecordId).toBe("rec-" + agentSessionRef);
+    expect(status.backendSessionId).toBe("sid-" + agentSessionRef);
+    expect(status.agentSessionId).toBe("inner-" + agentSessionRef);
+    expect(status.details?.acpxRecordId).toBe("rec-" + agentSessionRef);
     expect(status.details?.status).toBe("alive");
     expect(status.details?.pid).toBe(4242);
 

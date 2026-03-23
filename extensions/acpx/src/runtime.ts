@@ -283,7 +283,7 @@ export class AcpxRuntime implements AcpRuntime {
     const state = this.resolveHandleState(input.handle);
     const args = await this.buildPromptArgs({
       agent: state.agent,
-      sessionName: state.name,
+      sessionName: state.agentSessionId || state.name,
       cwd: state.cwd,
     });
 
@@ -415,7 +415,7 @@ export class AcpxRuntime implements AcpRuntime {
     const args = await this.buildVerbArgs({
       agent: state.agent,
       cwd: state.cwd,
-      command: ["status", "--session", state.name],
+      command: ["status", "--session", state.agentSessionId || state.name],
     });
     const events = await this.runControlCommand({
       args,
@@ -461,7 +461,7 @@ export class AcpxRuntime implements AcpRuntime {
     const args = await this.buildVerbArgs({
       agent: state.agent,
       cwd: state.cwd,
-      command: ["set-mode", mode, "--session", state.name],
+      command: ["set-mode", mode, "--session", state.agentSessionId || state.name],
     });
     await this.runControlCommand({
       args,
@@ -484,7 +484,7 @@ export class AcpxRuntime implements AcpRuntime {
     const args = await this.buildVerbArgs({
       agent: state.agent,
       cwd: state.cwd,
-      command: ["set", key, value, "--session", state.name],
+      command: ["set", key, value, "--session", state.agentSessionId || state.name],
     });
     await this.runControlCommand({
       args,
@@ -581,7 +581,7 @@ export class AcpxRuntime implements AcpRuntime {
     const args = await this.buildVerbArgs({
       agent: state.agent,
       cwd: state.cwd,
-      command: ["cancel", "--session", state.name],
+      command: ["cancel", "--session", state.agentSessionId || state.name],
     });
     await this.runControlCommand({
       args,
@@ -596,7 +596,7 @@ export class AcpxRuntime implements AcpRuntime {
     const args = await this.buildVerbArgs({
       agent: state.agent,
       cwd: state.cwd,
-      command: ["sessions", "close", state.name],
+      command: ["sessions", "close", state.agentSessionId || state.name],
     });
     await this.runControlCommand({
       args,
