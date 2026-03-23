@@ -238,6 +238,32 @@ describe("AcpxRuntime", () => {
     }
   });
 
+  it("uses agentSessionId over name for prompt when available", async () => {
+    const { runtime, logPath } = await createMockRuntimeFixture({ queueOwnerTtlSeconds: 180 });
+
+    const handle = await runtime.ensureSession({
+      sessionKey: "agent:gemini:acp:456",
+      agent: "gemini",
+      mode: "persistent",
+    });
+    expect(handle.agentSessionId).toBe("inner-agent:gemini:acp:456");
+
+    const events = [];
+    for await (const event of runtime.runTurn({
+      handle,
+      text: "test prompt",
+      mode: "prompt",
+      requestId: "req-gemini",
+    })) {
+      events.push(event);
+    }
+
+    const logs = await readMockRuntimeLogEntries(logPath);
+    const prompt = logs.find((entry) => entry.kind === "prompt");
+    // Verify --session uses agentSessionId, not the session name
+    expect(prompt?.sessionName).toBe("inner-agent:gemini:acp:456");
+  });
+
   it("serializes text plus image attachments into ACP prompt blocks", async () => {
     const { runtime, logPath } = await createMockRuntimeFixture();
 
@@ -260,7 +286,8 @@ describe("AcpxRuntime", () => {
     const logs = await readMockRuntimeLogEntries(logPath);
     const prompt = logs.find(
       (entry) =>
-        entry.kind === "prompt" && String(entry.sessionName ?? "") === "agent:codex:acp:with-image",
+        entry.kind === "prompt" &&
+        String(entry.sessionName ?? "") === "inner-agent:codex:acp:with-image",
     );
     expect(prompt).toBeDefined();
 
@@ -296,7 +323,7 @@ describe("AcpxRuntime", () => {
       const prompt = logs.find(
         (entry) =>
           entry.kind === "prompt" &&
-          String(entry.sessionName ?? "") === "agent:codex:acp:custom-env",
+          String(entry.sessionName ?? "") === "inner-agent:codex:acp:custom-env",
       );
       expect(prompt?.openaiApiKey).toBe("openai-secret");
       expect(prompt?.githubToken).toBe("gh-secret");
@@ -338,7 +365,8 @@ describe("AcpxRuntime", () => {
     const logs = await readMockRuntimeLogEntries(String(activeLogPath));
     const prompt = logs.find(
       (entry) =>
-        entry.kind === "prompt" && String(entry.sessionName ?? "") === "agent:codex:acp:space",
+        entry.kind === "prompt" &&
+        String(entry.sessionName ?? "") === "inner-agent:codex:acp:space",
     );
     expect(prompt).toBeDefined();
     const promptArgs = (prompt?.args as string[]) ?? [];
@@ -458,8 +486,8 @@ describe("AcpxRuntime", () => {
     const logs = await readMockRuntimeLogEntries(logPath);
     const cancel = logs.find((entry) => entry.kind === "cancel");
     const close = logs.find((entry) => entry.kind === "close");
-    expect(cancel?.sessionName).toBe("agent:claude:acp:789");
-    expect(close?.sessionName).toBe("agent:claude:acp:789");
+    expect(cancel?.sessionName).toBe("inner-agent:claude:acp:789");
+    expect(close?.sessionName).toBe("inner-agent:claude:acp:789");
   });
 
   it("exposes control capabilities and runs set-mode/set/status commands", async () => {
@@ -485,13 +513,13 @@ describe("AcpxRuntime", () => {
       value: "openai-codex/gpt-5.4",
     });
     const status = await runtime.getStatus({ handle });
-    const ensuredSessionName = "agent:codex:acp:controls";
+    const agentSessionRef = "inner-agent:codex:acp:controls";
 
     expect(status.summary).toContain("status=alive");
-    expect(status.acpxRecordId).toBe("rec-" + ensuredSessionName);
-    expect(status.backendSessionId).toBe("sid-" + ensuredSessionName);
-    expect(status.agentSessionId).toBe("inner-" + ensuredSessionName);
-    expect(status.details?.acpxRecordId).toBe("rec-" + ensuredSessionName);
+    expect(status.acpxRecordId).toBe("rec-" + agentSessionRef);
+    expect(status.backendSessionId).toBe("sid-" + agentSessionRef);
+    expect(status.agentSessionId).toBe("inner-" + agentSessionRef);
+    expect(status.details?.acpxRecordId).toBe("rec-" + agentSessionRef);
     expect(status.details?.status).toBe("alive");
     expect(status.details?.pid).toBe(4242);
 
