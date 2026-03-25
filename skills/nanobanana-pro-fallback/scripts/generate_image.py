@@ -24,6 +24,10 @@ import os
 import sys
 from pathlib import Path
 
+SUPPORTED_ASPECT_RATIOS = [
+    "1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9",
+]
+
 # Fallback model chain (configurable via NANOBANANA_FALLBACK_MODELS env var, comma-separated)
 # Updated 2026-03: Added Nano Banana 2 (gemini-3.1-flash-image-preview) as primary
 DEFAULT_FALLBACK_MODELS = [
@@ -149,6 +153,12 @@ def main():
         help="Output resolution: 1K (default), 2K, or 4K"
     )
     parser.add_argument(
+        "--aspect-ratio", "-a",
+        choices=SUPPORTED_ASPECT_RATIOS,
+        default=None,
+        help=f"Output aspect ratio (default: model decides). Options: {', '.join(SUPPORTED_ASPECT_RATIOS)}"
+    )
+    parser.add_argument(
         "--api-key", "-k",
         help="Gemini API key (overrides GEMINI_API_KEY env var)"
     )
@@ -232,20 +242,19 @@ def main():
             is_gemini31 = "gemini-3.1" in model_name
             is_gemini25 = "gemini-2.5" in model_name
             
-            if is_gemini31:
-                # Nano Banana 2 (Gemini 3.1) - image_size parameter is not supported
+            # Build image config kwargs based on model capabilities
+            image_cfg_kwargs = {}
+            if not is_gemini31:
+                image_cfg_kwargs["image_size"] = output_resolution
+            if args.aspect_ratio:
+                image_cfg_kwargs["aspect_ratio"] = args.aspect_ratio
+
+            if is_gemini31 and not image_cfg_kwargs:
                 image_config = types.GenerateContentConfig()
-            elif is_gemini25:
-                # Gemini 2.5 models support image_size
-                image_config = types.GenerateContentConfig(
-                    response_modalities=["TEXT", "IMAGE"],
-                    image_config=types.ImageConfig(image_size=output_resolution),
-                )
             else:
-                # Other models - try with image_size
                 image_config = types.GenerateContentConfig(
                     response_modalities=["TEXT", "IMAGE"],
-                    image_config=types.ImageConfig(image_size=output_resolution),
+                    image_config=types.ImageConfig(**image_cfg_kwargs) if image_cfg_kwargs else None,
                 )
 
             response = client.models.generate_content(

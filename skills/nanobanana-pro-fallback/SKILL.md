@@ -51,6 +51,12 @@ Edit (single image)
 uv run {baseDir}/scripts/generate_image.py --prompt "edit instructions" --filename "output.png" -i "/path/in.png" --resolution 2K
 ```
 
+Specific aspect ratio (optional)
+
+```bash
+uv run {baseDir}/scripts/generate_image.py --prompt "portrait photo" --filename "output.png" --aspect-ratio 9:16
+```
+
 Multi-image composition (up to 14 images)
 
 ```bash
@@ -65,6 +71,7 @@ API key
 Notes
 
 - Resolutions: `1K` (default), `2K`, `4K`.
+- Aspect ratios: `1:1`, `2:3`, `3:2`, `3:4`, `4:3`, `4:5`, `5:4`, `9:16`, `16:9`, `21:9`. Without `--aspect-ratio` / `-a`, the model picks freely.
 - Models tried in order: `gemini-3.1-flash-image-preview` → `gemini-2.5-flash-image` → `gemini-2.5-pro` (configurable via `NANOBANANA_FALLBACK_MODELS` env var).
 - Uses Vertex AI Express Mode by default (billing via GCP credits).
 - Use timestamps in filenames: `yyyy-mm-dd-hh-mm-ss-name.png`.
