@@ -1,6 +1,6 @@
 ---
 name: nanobanana-pro-fallback
-description: "Nano Banana Pro with auto model fallback — generate/edit images via Gemini Image API (Vertex AI). Run via: uv run {baseDir}/scripts/generate_image.py --prompt 'desc' --filename 'out.png' [--resolution 1K|2K|4K] [-i input.png]. Supports text-to-image + image-to-image (up to 14); 1K/2K/4K. Fallback chain: gemini-3.1-flash-image-preview → gemini-2.5-flash-image → gemini-2.5-pro. MUST use uv run, not python3."
+description: "Generate or edit images using Gemini Image models with automatic fallback. Use when the user asks to create, generate, draw, design, or edit an image or illustration — including text-to-image, image editing, multi-image composition, storyboard panels, or any visual asset creation. Supports up to 14 input images, 1K/2K/4K resolution. MUST use uv run, not python3."
 version: 0.4.4
 license: MIT
 homepage: https://github.com/yazelin/nanobanana-pro
@@ -66,7 +66,7 @@ Notes
 
 - Resolutions: `1K` (default), `2K`, `4K`.
 - Models tried in order: `gemini-3.1-flash-image-preview` → `gemini-2.5-flash-image` → `gemini-2.5-pro` (configurable via `NANOBANANA_FALLBACK_MODELS` env var).
-- Default uses **Vertex AI Express Mode** (billing via GCP credits). Set `NANOBANANA_USE_VERTEX=0` to fall back to Generative Language API.
+- Uses Vertex AI Express Mode by default (billing via GCP credits).
 - Use timestamps in filenames: `yyyy-mm-dd-hh-mm-ss-name.png`.
 - The script prints a `MEDIA:` line for OpenClaw to auto-attach on supported chat providers.
 - Do not read the image back; report the saved path only.

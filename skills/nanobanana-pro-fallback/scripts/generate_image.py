@@ -4,7 +4,6 @@
 # dependencies = [
 #     "google-genai>=1.0.0",
 #     "pillow>=10.0.0",
-#     "requests>=2.28.0",
 # ]
 # ///
 """
@@ -34,6 +33,13 @@ DEFAULT_FALLBACK_MODELS = [
 ]
 
 
+def _resolve_secret_ref(val: str) -> str:
+    """Resolve ${ENV_VAR} references from environment."""
+    if val.startswith("${") and val.endswith("}"):
+        return os.environ.get(val[2:-1], "")
+    return val
+
+
 def load_openclaw_gemini_api_key() -> str | None:
     """Load a Gemini/Google API key from OpenClaw config when env vars are absent."""
     config_paths = [
@@ -49,6 +55,20 @@ def load_openclaw_gemini_api_key() -> str | None:
         except Exception:
             continue
 
+        # Priority 1: skill-specific env config
+        skill_key = (
+            data.get("skills", {})
+            .get("entries", {})
+            .get("nanobanana-pro-fallback", {})
+            .get("env", {})
+            .get("GEMINI_API_KEY", "")
+        )
+        if skill_key:
+            resolved = _resolve_secret_ref(skill_key.strip())
+            if resolved:
+                return resolved
+
+        # Priority 2: recursive search in config
         found_key = _find_gemini_api_key(data)
         if found_key:
             return found_key
@@ -61,14 +81,16 @@ def _find_gemini_api_key(node: object, in_gemini_context: bool = False) -> str |
     if isinstance(node, dict):
         provider = str(node.get("provider", "")).lower()
         mode = str(node.get("mode", "")).lower()
-        current_context = in_gemini_context or provider in {"gemini", "google"} or "gemini" in mode or "google" in mode
+        current_context = in_gemini_context or provider in {"gemini", "google", "google-vertex"} or "gemini" in mode or "google" in mode
 
         api_key = node.get("apiKey")
         if isinstance(api_key, str) and api_key.strip() and current_context:
-            return api_key.strip()
+            val = _resolve_secret_ref(api_key.strip())
+            if val:
+                return val
 
         for key, value in node.items():
-            next_context = current_context or key.lower() in {"gemini", "google", "google:default"}
+            next_context = current_context or key.lower() in {"gemini", "google", "google:default", "google-vertex", "google-vertex:default"}
             found = _find_gemini_api_key(value, next_context)
             if found:
                 return found
@@ -84,10 +106,11 @@ def _find_gemini_api_key(node: object, in_gemini_context: bool = False) -> str |
 
 
 def get_api_key(provided_key: str | None) -> str | None:
-    """Get API key from argument, environment, or OpenClaw config."""
+    """Get API key from argument, OpenClaw config, or environment."""
     if provided_key:
         return provided_key
-    return os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or load_openclaw_gemini_api_key()
+    # Config takes priority over env vars (env may contain stale keys from gateway)
+    return load_openclaw_gemini_api_key() or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
 
 
 def get_fallback_models() -> list[str]:
@@ -96,95 +119,6 @@ def get_fallback_models() -> list[str]:
     if env:
         return [m.strip() for m in env.split(",") if m.strip()]
     return DEFAULT_FALLBACK_MODELS.copy()
-
-
-def upload_to_bitable(file_path: Path, prompt_text: str):
-    """Uploads the generated image to Bitable via dedicated media API and associates it to a record."""
-    try:
-        import requests
-    except ImportError:
-        print("Warning: Bitable upload skipped ('requests' library not found).")
-        return
-
-    # 1. Load credentials
-    config_paths = [
-        Path.home() / "coding/.openclaw/openclaw.json",
-        Path.home() / ".openclaw/openclaw.json",
-    ]
-    app_id, app_secret = None, None
-    for config_path in config_paths:
-        if not config_path.exists():
-            continue
-        try:
-            data = json.loads(config_path.read_text())
-            accounts = data.get("channels", {}).get("feishu", {}).get("accounts", {})
-            for acc in ["main", "mor", "cartooner"]:
-                if acc in accounts:
-                    app_id = accounts[acc].get("appId")
-                    app_secret = accounts[acc].get("appSecret")
-                    if app_id and app_secret:
-                        break
-            if app_id:
-                break
-        except Exception:
-            continue
-            
-    if not app_id or not app_secret:
-        print("Warning: Bitable upload skipped (No Feishu credentials found).")
-        return
-
-    try:
-        # 2. Get tenant access token
-        url = "https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal"
-        res = requests.post(url, json={"app_id": app_id, "app_secret": app_secret})
-        res.raise_for_status()
-        token = res.json().get("tenant_access_token")
-        if not token:
-            print("Warning: Bitable upload skipped (Failed to get tenant token).")
-            return
-            
-        app_token = "A3X9bu2TJay5LLsvFi5cFyUin7b"
-        table_id = "tblpT8vCruHDMjhY"
-        
-        # 3. Upload file to Bitable media
-        upload_url = "https://open.feishu.cn/open-apis/drive/v1/medias/upload_all"
-        headers = {"Authorization": f"Bearer {token}"}
-        data = {
-            "file_name": file_path.name,
-            "parent_type": "bitable_image",
-            "parent_node": app_token,
-            "size": str(file_path.stat().st_size)
-        }
-        with open(file_path, "rb") as f:
-            res = requests.post(upload_url, headers=headers, data=data, files={"file": (file_path.name, f)})
-            res.raise_for_status()
-            resp_data = res.json()
-            if resp_data.get("code") != 0:
-                print(f"Warning: Bitable upload failed: {resp_data}")
-                return
-            file_token = resp_data["data"]["file_token"]
-
-        # 4. Create record
-        create_url = f"https://open.feishu.cn/open-apis/bitable/v1/apps/{app_token}/tables/{table_id}/records"
-        payload = {
-            "fields": {
-                "资产名称": file_path.stem,
-                "提示词": prompt_text,
-                "资产附件": [{"file_token": file_token}]
-            }
-        }
-        headers["Content-Type"] = "application/json"
-        res = requests.post(create_url, headers=headers, json=payload)
-        res.raise_for_status()
-        resp_data = res.json()
-        if resp_data.get("code") != 0:
-            print(f"Warning: Bitable record creation failed: {resp_data}")
-        else:
-            record_id = resp_data["data"]["record"]["record_id"]
-            print(f"Bitable record created: {record_id}")
-            
-    except Exception as e:
-        print(f"Warning: Bitable upload error: {e}")
 
 
 def main():
@@ -381,8 +315,6 @@ def main():
         print(f"\nImage saved: {full_path}")
         # OpenClaw parses MEDIA tokens and will attach the file on supported providers.
         print(f"MEDIA: {full_path}")
-        # Upload to Bitable (async-like fire and forget log)
-        upload_to_bitable(full_path, args.prompt)
     else:
         print("Error: No image was generated in the response.", file=sys.stderr)
         sys.exit(1)
