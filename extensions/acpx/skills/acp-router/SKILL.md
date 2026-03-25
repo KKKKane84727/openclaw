@@ -34,6 +34,7 @@ Use direct `acpx` when one of these is true:
 - user explicitly asks for direct `acpx` driving
 - ACP runtime/plugin path is unavailable or unhealthy
 - the task is "just relay prompts to harness" and no OpenClaw ACP lifecycle features are needed
+- current surface is Feishu and the requested Claude workflow implies thread-bound persistent ACP, which is not supported there
 
 Do not use:
 
@@ -65,6 +66,13 @@ Required behavior:
    - `runtime: "acp"`
    - `thread: true`
    - `mode: "session"` (unless user explicitly wants one-shot)
+
+Special-case for Feishu + Claude:
+
+- On Feishu, do **not** default Claude requests to `thread: true` + `mode: "session"`.
+- Prefer `runtime: "acp"`, `agentId: "claude"`, `mode: "run"` for one-shot work.
+- If the user needs a more stable Claude path on Feishu, prefer direct `acpx` over unsupported thread binding.
+
 3. For ACP harness thread creation, do not use `message` with `action=thread-create`; `sessions_spawn` is the only thread-create path.
 4. Put requested work in `task` so the ACP session gets it immediately.
 5. Set `agentId` explicitly unless ACP default agent is known.
